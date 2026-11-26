@@ -98,7 +98,7 @@ void OliveGlobal::check_for_autorecovery_file() {
     if (QFile::exists(autorecovery_filename)) {
       if (QMessageBox::question(nullptr,
                                 tr("Auto-recovery"),
-                                tr("Amber didn't close properly and an autorecovery file "
+                                tr("Citrine didn't close properly and an autorecovery file "
                                    "was detected. Would you like to open it?"),
                                 QMessageBox::Yes,
                                 QMessageBox::No) == QMessageBox::Yes) {

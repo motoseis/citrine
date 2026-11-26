@@ -255,8 +255,8 @@
     </message>
     <message>
         <location filename="../effects/effect.cpp" line="143" />
-        <source>No candidate for effect '%1'. This effect may be corrupt. Try reinstalling it or Amber.</source>
-        <translation>找不到特效 '%1' 的候选项。此特效可能已损坏，请尝试重新安装它或 Amber。</translation>
+        <source>No candidate for effect '%1'. This effect may be corrupt. Try reinstalling it or Citrine.</source>
+        <translation>找不到特效 '%1' 的候选项。此特效可能已损坏，请尝试重新安装它或 Citrine。</translation>
     </message>
     <message>
         <location filename="../effects/effect.cpp" line="411" />
@@ -1189,8 +1189,8 @@
     </message>
     <message>
         <location filename="../project/loadthread.cpp" line="608" />
-        <source>This project was saved in a different version of Amber and may not be fully compatible with this version. Would you like to attempt loading it anyway?</source>
-        <translation>此项目用 Amber 的另一个版本保存，可能与此版本不完全兼容。无论如何，您想尝试加载它吗？</translation>
+        <source>This project was saved in a different version of Citrine and may not be fully compatible with this version. Would you like to attempt loading it anyway?</source>
+        <translation>此项目用 Citrine 的另一个版本保存，可能与此版本不完全兼容。无论如何，您想尝试加载它吗？</translation>
     </message>
     <message>
         <location filename="../project/loadthread.cpp" line="527" />
@@ -2340,8 +2340,8 @@ Audio Layout: %6</source>
     </message>
     <message>
         <location filename="../global/global.cpp" line="99" />
-        <source>Amber didn't close properly and an autorecovery file was detected. Would you like to open it?</source>
-        <translation>Amber 未能正常关闭，检测到自动恢复文件。您要打开它吗？</translation>
+        <source>Citrine didn't close properly and an autorecovery file was detected. Would you like to open it?</source>
+        <translation>Citrine 未能正常关闭，检测到自动恢复文件。您要打开它吗？</translation>
     </message>
     <message>
         <location filename="../global/global.cpp" line="259" />
@@ -4894,8 +4894,8 @@ Duration: %4</source>
     </message>
     <message>
         <location filename="../effects/transition.cpp" line="118" />
-        <source>No candidate for transition '%1'. This transition may be corrupt. Try reinstalling it or Amber.</source>
-        <translation>找不到转场 '%1' 的候选项。此转场可能已损坏，请尝试重新安装它或 Amber。</translation>
+        <source>No candidate for transition '%1'. This transition may be corrupt. Try reinstalling it or Citrine.</source>
+        <translation>找不到转场 '%1' 的候选项。此转场可能已损坏，请尝试重新安装它或 Citrine。</translation>
     </message>
 </context>
 </TS>

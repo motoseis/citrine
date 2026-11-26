@@ -30,10 +30,29 @@
 
 #include "project/media.h"
 
+// Values of Config::proxy_codec
+enum ProxyCodec {
+  PROXY_CODEC_PRORES = 0,
+  PROXY_CODEC_H264 = 1,
+};
+
+// Values of Config::proxy_engine
+enum ProxyEngine {
+  PROXY_ENGINE_BUILTIN = 0,
+  PROXY_ENGINE_FFMPEG = 1,
+};
+
+// The engine to use: Config::proxy_engine if one was chosen, otherwise external ffmpeg when it is on PATH
+int effective_proxy_engine();
+
 struct ProxyInfo {
   Media* media;
   MediaPtr keep_alive;
   double size_multiplier;
+  // ProxyCodec the proxy is written with. Captured when queued, so changing the preference doesn't affect queued work
+  int codec;
+  // true when the external ffmpeg engine was chosen when queued
+  bool external;
   QString path;
 };
 
@@ -65,6 +84,8 @@ private:
 
   // function that performs the actual transcode
   void transcode(const ProxyInfo& info);
+  // runs ffmpeg as a separate process. Returns false if the built-in generator should be used instead
+  bool transcode_external(const ProxyInfo& info);
 };
 
 namespace amber {

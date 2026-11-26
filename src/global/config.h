@@ -728,6 +728,24 @@ struct Config {
   int proxy_size_index{1};
 
   /**
+   * @brief Proxy codec: 0 is ProRes Proxy (all intra-frame), 1 is H.264 with a GOP of 2
+   *
+   * H.264 proxies are much smaller and can be generated on the GPU (NVENC), so they are faster to make on NVIDIA
+   * hardware. Only affects proxies created after the change.
+   */
+  int proxy_codec{0};
+
+  /**
+   * @brief Proxy engine: 0 is the built-in generator, 1 runs ffmpeg as a separate process found on PATH
+   *
+   * The ffmpeg command line pipelines reading, decoding, scaling and encoding on separate threads, which the built-in
+   * generator does not. Falls back to the built-in generator if ffmpeg is missing or fails.
+   *
+   * -1 means no choice has been saved yet. effective_proxy_engine() then picks external when ffmpeg is on PATH.
+   */
+  int proxy_engine{-1};
+
+  /**
    * @brief Load config from file
    *
    * Load configuration parameters from file

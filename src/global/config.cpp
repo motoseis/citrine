@@ -116,6 +116,8 @@ constexpr IntEntry kIntEntries[] = {
     {"AutorecoveryInterval", &Config::autorecovery_interval},
     {"AutorecoveryMax", &Config::autorecovery_max},
     {"ProxySizeIndex", &Config::proxy_size_index},
+    {"ProxyCodec", &Config::proxy_codec},
+    {"ProxyEngine", &Config::proxy_engine},
     {"DefaultKeyframeType", &Config::default_keyframe_type},
     {"PreviewResolutionDivider", &Config::preview_resolution_divider},
 };
@@ -295,6 +297,8 @@ void Config::save(QString path) {
   stream.writeTextElement("AutorecoveryMax", QString::number(autorecovery_max));
   stream.writeTextElement("ProxyAutoGenerate", QString::number(proxy_auto_generate));
   stream.writeTextElement("ProxySizeIndex", QString::number(proxy_size_index));
+  stream.writeTextElement("ProxyCodec", QString::number(proxy_codec));
+  stream.writeTextElement("ProxyEngine", QString::number(proxy_engine));
   stream.writeTextElement("StickyKeyframeType", QString::number(sticky_keyframe_type));
   stream.writeTextElement("DefaultKeyframeType", QString::number(default_keyframe_type));
 

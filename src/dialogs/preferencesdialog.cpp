@@ -59,6 +59,7 @@
 #include "ui/mainwindow.h"
 #include "ui/labelslider.h"
 #include "dialogs/newsequencedialog.h"
+#include "project/proxygenerator.h"
 
 KeySequenceEditor::KeySequenceEditor(QWidget* parent, QAction* a)
   : QKeySequenceEdit(parent), action(a) {
@@ -299,6 +300,8 @@ void PreferencesDialog::accept() {
   amber::Global->reconfigure_autorecovery();
   amber::CurrentConfig.proxy_auto_generate = proxy_auto_check->isChecked();
   amber::CurrentConfig.proxy_size_index = proxy_size_combo->currentIndex();
+  amber::CurrentConfig.proxy_codec = proxy_codec_combo->currentIndex();
+  amber::CurrentConfig.proxy_engine = proxy_engine_combo->currentIndex();
   amber::CurrentConfig.snap_outgoing_modifier = snap_outgoing_modifier_combo->currentIndex();
   amber::CurrentConfig.sticky_keyframe_type = sticky_keyframe_type_check->isChecked();
   amber::CurrentConfig.default_keyframe_type = default_keyframe_type_combo->currentData().toInt();
@@ -684,7 +687,27 @@ void PreferencesDialog::setup_ui() {
   proxy_size_combo->setCurrentIndex(amber::CurrentConfig.proxy_size_index);
   proxy_grid->addWidget(proxy_size_combo, 1, 1);
 
-  proxy_grid->addWidget(new QLabel(tr("Size applies to proxies created from now on."), this), 2, 0, 1, 2);
+  proxy_grid->addWidget(new QLabel(tr("Codec:"), this), 2, 0);
+  proxy_codec_combo = new QComboBox(this);
+  proxy_codec_combo->addItem(tr("ProRes Proxy (larger, intra-frame)"));
+  proxy_codec_combo->addItem(tr("H.264 GOP 2 (smaller, GPU encode when available)"));
+  proxy_codec_combo->setCurrentIndex(amber::CurrentConfig.proxy_codec);
+  proxy_grid->addWidget(proxy_codec_combo, 2, 1);
+
+  proxy_grid->addWidget(new QLabel(tr("Engine:"), this), 3, 0);
+  proxy_engine_combo = new QComboBox(this);
+  proxy_engine_combo->addItem(tr("Built-in"));
+  proxy_engine_combo->addItem(tr("External ffmpeg, H.264 only (from PATH)"));
+  proxy_engine_combo->setCurrentIndex(effective_proxy_engine());
+  proxy_grid->addWidget(proxy_engine_combo, 3, 1);
+
+  // The external engine only handles H.264, so the choice is greyed out while ProRes is selected
+  auto update_engine_enabled = [this](int codec) { proxy_engine_combo->setEnabled(codec == PROXY_CODEC_H264); };
+  update_engine_enabled(proxy_codec_combo->currentIndex());
+  connect(proxy_codec_combo, &QComboBox::currentIndexChanged, this, update_engine_enabled);
+
+  proxy_grid->addWidget(new QLabel(tr("Size, codec and engine apply to proxies created from now on."), this), 4, 0,
+                        1, 2);
 
   general_layout->addWidget(proxy_group, row, 0, 1, 5);
 

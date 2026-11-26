@@ -252,8 +252,8 @@
     </message>
     <message>
         <location filename="../effects/effect.cpp" line="143" />
-        <source>No candidate for effect '%1'. This effect may be corrupt. Try reinstalling it or Amber.</source>
-        <translation>Tidak ada kandidat untuk efek '%1'. Efek mungkin korup. Coba menginstal ulang efek atau Amber.</translation>
+        <source>No candidate for effect '%1'. This effect may be corrupt. Try reinstalling it or Citrine.</source>
+        <translation>Tidak ada kandidat untuk efek '%1'. Efek mungkin korup. Coba menginstal ulang efek atau Citrine.</translation>
     </message>
     <message>
         <location filename="../effects/effect.cpp" line="411" />
@@ -1182,8 +1182,8 @@
     </message>
     <message>
         <location filename="../project/loadthread.cpp" line="608" />
-        <source>This project was saved in a different version of Amber and may not be fully compatible with this version. Would you like to attempt loading it anyway?</source>
-        <translation>Proyek ini disimpan menggunakan versi Amber yang lain dan mungkin tidak sepenuhnya kompatibel dengan versi ini. Tetap dibuka?</translation>
+        <source>This project was saved in a different version of Citrine and may not be fully compatible with this version. Would you like to attempt loading it anyway?</source>
+        <translation>Proyek ini disimpan menggunakan versi Citrine yang lain dan mungkin tidak sepenuhnya kompatibel dengan versi ini. Tetap dibuka?</translation>
     </message>
     <message>
         <location filename="../project/loadthread.cpp" line="527" />
@@ -2335,8 +2335,8 @@ Tata Audio: %6</translation>
     </message>
     <message>
         <location filename="../global/global.cpp" line="99" />
-        <source>Amber didn't close properly and an autorecovery file was detected. Would you like to open it?</source>
-        <translation>Amber tidak ditutup sebagaimana mestinya, dan ditemukan sebuah file auto-pulih. Buka?</translation>
+        <source>Citrine didn't close properly and an autorecovery file was detected. Would you like to open it?</source>
+        <translation>Citrine tidak ditutup sebagaimana mestinya, dan ditemukan sebuah file auto-pulih. Buka?</translation>
     </message>
     <message>
         <location filename="../global/global.cpp" line="259" />
@@ -4896,8 +4896,8 @@ Durasi: %4</translation>
     </message>
     <message>
         <location filename="../effects/transition.cpp" line="118" />
-        <source>No candidate for transition '%1'. This transition may be corrupt. Try reinstalling it or Amber.</source>
-        <translation>Tidak ada kandidat untuk transisi '%1'. Transisi mungkin korup. Coba menginstal ulang transisi atau Amber.</translation>
+        <source>No candidate for transition '%1'. This transition may be corrupt. Try reinstalling it or Citrine.</source>
+        <translation>Tidak ada kandidat untuk transisi '%1'. Transisi mungkin korup. Coba menginstal ulang transisi atau Citrine.</translation>
     </message>
 </context>
 </TS>

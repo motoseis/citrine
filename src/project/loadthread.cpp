@@ -634,7 +634,7 @@ bool LoadThread::load_worker(QFile& f, QXmlStreamReader& stream, int type) {
         proj_version = stream.readElementText().toInt();
         if (proj_version < amber::kMinimumSaveVersion || proj_version > amber::kSaveVersion) {
           show_message(tr("Version Mismatch"),
-                       tr("This project was saved in a different version of Amber and may not be fully compatible with "
+                       tr("This project was saved in a different version of Citrine and may not be fully compatible with "
                           "this version. Would you like to attempt loading it anyway?"),
                        QMessageBox::Yes | QMessageBox::No);
           if (question_btn == QMessageBox::No) {

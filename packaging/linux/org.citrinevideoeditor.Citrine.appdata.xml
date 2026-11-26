@@ -4,7 +4,7 @@
   <name>Citrine</name>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0</project_license>
-  <developer_name>Amber Video Editor</developer_name>
+  <developer_name>Citrine Video Editor</developer_name>
   <summary>Non-linear video editor</summary>
   <summary xml:lang="de_DE">Nicht-lineares Videoschnittprogramm</summary>
   <summary xml:lang="pt_BR">Editor de vídeo não-linear</summary>
@@ -13,7 +13,7 @@
   <summary xml:lang="ru">Нелинейный видеоредактор</summary>
   <summary xml:lang="uk">Нелінійний відеоредактор</summary>
   <summary xml:lang="id">Aplikasi edit video non-linier</summary>
-  <description><p>Amber is a free non-linear video editor aiming to provide a fully-featured alternative to high-end professional video editing software. It is a maintained fork of Olive Video Editor 0.1.x.</p></description>
+  <description><p>Citrine is a free non-linear video editor aiming to provide a fully-featured alternative to high-end professional video editing software. It is a fork of Amber Video Editor, which is a maintained fork of Olive Video Editor 0.1.x.</p></description>
   <url type="homepage">https://github.com/baptisterajaut/amber</url>
   <url type="bugtracker">https://github.com/baptisterajaut/amber/issues</url>
   <content_rating type="oars-1.1" />

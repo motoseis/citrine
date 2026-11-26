@@ -174,7 +174,7 @@ EffectPtr Effect::Create(Clip* c, const EffectMeta* em) {
     QMessageBox::critical(
         amber::MainWindow, QCoreApplication::translate("Effect", "Invalid effect"),
         QCoreApplication::translate(
-            "Effect", "No candidate for effect '%1'. This effect may be corrupt. Try reinstalling it or Amber.")
+            "Effect", "No candidate for effect '%1'. This effect may be corrupt. Try reinstalling it or Citrine.")
             .arg(em->name));
   }
   return nullptr;

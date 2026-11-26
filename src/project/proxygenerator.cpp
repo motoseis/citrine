@@ -32,6 +32,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QtMath>
@@ -53,31 +54,37 @@ constexpr double kProxySizeMultipliers[] = {1.0, 0.5, 0.25, 0.125, 0.0625};
 
 ProxyGenerator::ProxyGenerator() = default;
 
-// Chooses the VAAPI surface format when the decoder offers it. Otherwise returns the first software format so
-// decoding still proceeds in software.
-static enum AVPixelFormat pick_vaapi_format(AVCodecContext*, const enum AVPixelFormat* formats) {
+int effective_proxy_engine() {
+  const int chosen = amber::CurrentConfig.proxy_engine;
+  if (chosen == PROXY_ENGINE_BUILTIN || chosen == PROXY_ENGINE_FFMPEG) return chosen;
+  return QStandardPaths::findExecutable("ffmpeg").isEmpty() ? PROXY_ENGINE_BUILTIN : PROXY_ENGINE_FFMPEG;
+}
+
+// Chooses the hardware surface format asked for in ctx->opaque (VAAPI or CUDA) when the decoder offers it. Otherwise
+// returns the first software format so decoding still proceeds in software.
+static enum AVPixelFormat pick_hw_format(AVCodecContext* ctx, const enum AVPixelFormat* formats) {
+  const auto wanted = static_cast<enum AVPixelFormat>(reinterpret_cast<intptr_t>(ctx->opaque));
   for (const enum AVPixelFormat* f = formats; *f != AV_PIX_FMT_NONE; f++) {
-    if (*f == AV_PIX_FMT_VAAPI) return *f;
+    if (*f == wanted) return *f;
   }
   return formats[0];
 }
 
-static AVCodecContext* open_decoder(const AVCodecParameters* par, const AVCodec* codec, bool nvdec,
-                                    AVBufferRef* hw_device = nullptr) {
+// Opens a decoder. With hw_device set, decoded frames stay in that device's memory (VAAPI or CUDA surfaces). Otherwise
+// libavcodec decodes in software on all cores.
+static AVCodecContext* open_decoder(const AVCodecParameters* par, const AVCodec* codec,
+                                    AVBufferRef* hw_device = nullptr, AVPixelFormat hw_format = AV_PIX_FMT_NONE) {
   if (codec == nullptr) return nullptr;
 
   AVCodecContext* ctx = avcodec_alloc_context3(codec);
   if (ctx == nullptr) return nullptr;
 
   avcodec_parameters_to_context(ctx, par);
-  if (nvdec) {
-    av_opt_set_int(ctx->priv_data, "gpu_output_format", AV_PIX_FMT_NV12, 0);
-    ctx->color_range = AVCOL_RANGE_MPEG;
-  }
   if (hw_device != nullptr) {
     ctx->hw_device_ctx = av_buffer_ref(hw_device);
-    ctx->get_format = pick_vaapi_format;
-  } else if (!nvdec) {
+    ctx->opaque = reinterpret_cast<void*>(static_cast<intptr_t>(hw_format));
+    ctx->get_format = pick_hw_format;
+  } else {
     // libavcodec decodes on a single thread unless asked otherwise. Software decoding is the bottleneck for proxies,
     // so let it use all cores.
     ctx->thread_count = 0;
@@ -91,24 +98,24 @@ static AVCodecContext* open_decoder(const AVCodecParameters* par, const AVCodec*
   return ctx;
 }
 
-// GPU downscaler for VAAPI frames. Scaling before the copy to system memory means only the proxy-sized frame crosses
-// the bus, which is much cheaper than copying the full-resolution source frame and scaling it on the CPU.
-struct VaapiScaler {
+// GPU downscaler for VAAPI or CUDA frames. Scaling before the copy to system memory means only the proxy-sized frame
+// crosses the bus, which is much cheaper than copying the full-resolution source frame and scaling it on the CPU.
+struct HwScaler {
   AVFilterGraph* graph = nullptr;
   AVFilterContext* src = nullptr;
   AVFilterContext* sink = nullptr;
   bool failed = false;
 };
 
-static bool build_vaapi_scaler(AVCodecContext* dec_ctx, const AVFrame* first_frame, int out_w, int out_h,
-                               VaapiScaler& scaler) {
+static bool build_hw_scaler(AVCodecContext* dec_ctx, const AVFrame* first_frame, int out_w, int out_h,
+                            HwScaler& scaler) {
   scaler.graph = avfilter_graph_alloc();
   if (scaler.graph == nullptr) return false;
 
   // The buffer source must have the decoder's hardware frame pool attached before it is initialised
   scaler.src = avfilter_graph_alloc_filter(scaler.graph, avfilter_get_by_name("buffer"), "in");
   AVBufferSrcParameters* par = av_buffersrc_parameters_alloc();
-  par->format = AV_PIX_FMT_VAAPI;
+  par->format = static_cast<AVPixelFormat>(first_frame->format);
   par->hw_frames_ctx = av_buffer_ref(dec_ctx->hw_frames_ctx);
   par->width = dec_ctx->width;
   par->height = dec_ctx->height;
@@ -125,10 +132,11 @@ static bool build_vaapi_scaler(AVCodecContext* dec_ctx, const AVFrame* first_fra
   av_free(par);
   if (scaler.src == nullptr || avfilter_init_str(scaler.src, nullptr) < 0) return false;
 
+  const char* scale_filter = first_frame->format == AV_PIX_FMT_CUDA ? "scale_cuda" : "scale_vaapi";
   AVFilterContext* scale = nullptr;
   QByteArray scale_args = QString("w=%1:h=%2:format=nv12").arg(out_w).arg(out_h).toUtf8();
-  if (avfilter_graph_create_filter(&scale, avfilter_get_by_name("scale_vaapi"), "scale", scale_args.constData(),
-                                   nullptr, scaler.graph) < 0) {
+  if (avfilter_graph_create_filter(&scale, avfilter_get_by_name(scale_filter), "scale", scale_args.constData(), nullptr,
+                                   scaler.graph) < 0) {
     return false;
   }
   if (avfilter_graph_create_filter(&scaler.sink, avfilter_get_by_name("buffersink"), "out", nullptr, nullptr,
@@ -139,12 +147,146 @@ static bool build_vaapi_scaler(AVCodecContext* dec_ctx, const AVFrame* first_fra
   return avfilter_graph_config(scaler.graph, nullptr) >= 0;
 }
 
-// Proxies are named after the source file plus a short hash of its full path, so same-named clips from different
-// folders never overwrite each other.
-static QString proxy_path_for(const Footage* footage) {
+// Proxies are named after the source file, the codec, and a short hash of its full path. The hash keeps same-named
+// clips from different folders apart, and the codec keeps a ProRes proxy and an H.264 proxy of the same clip from
+// overwriting each other while the app may still have one open.
+static QString proxy_path_for(const Footage* footage, int codec) {
   QByteArray hash = QCryptographicHash::hash(footage->url.toUtf8(), QCryptographicHash::Md5).toHex().left(8);
-  QString name = QFileInfo(footage->url).baseName() + "_" + QString::fromLatin1(hash) + ".mov";
+  const QString codec_name = codec == PROXY_CODEC_H264 ? "h264" : "prores";
+  QString name = QFileInfo(footage->url).baseName() + "_" + codec_name + "_" + QString::fromLatin1(hash) + ".mov";
   return QDir(QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)).filePath("Proxy")).filePath(name);
+}
+
+// A proxy is written under this name and renamed to the final path only once it is complete, so the app never opens a
+// file whose index (moov atom) is still missing.
+static QString partial_path_for(const QString& path) {
+  return path.chopped(4) + ".partial.mov";
+}
+
+// Builds the ffmpeg arguments for one proxy. With gpu set, decoding and scaling stay on the GPU (CUDA), and H.264 uses
+// NVENC. Otherwise everything runs on the CPU with libx264.
+static QStringList external_proxy_args(const Footage* footage, const FootageStream& video, const QString& output,
+                                       double size_multiplier, int codec, bool gpu) {
+  // Even dimensions, because 4:2:0 H.264 needs them
+  const int out_w = qMax(2, (qFloor(video.video_width * size_multiplier) / 2) * 2);
+  const int out_h = qMax(2, (qFloor(video.video_height * size_multiplier) / 2) * 2);
+  const bool h264 = codec == PROXY_CODEC_H264;
+
+  QStringList args = {"-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-nostats", "-progress", "pipe:1"};
+  if (gpu) args << "-hwaccel" << "cuda" << "-hwaccel_output_format" << "cuda";
+  args << "-i" << footage->url;
+  args << "-map" << QStringLiteral("0:%1").arg(video.file_index) << "-map" << "0:a?";
+
+  QString filter;
+  if (gpu) {
+    filter = QStringLiteral("scale_cuda=w=%1:h=%2:format=nv12").arg(out_w).arg(out_h);
+    if (!h264) filter += QStringLiteral(",hwdownload,format=nv12");
+  } else {
+    filter = QStringLiteral("scale=w=%1:h=%2").arg(out_w).arg(out_h);
+    if (h264) filter += QStringLiteral(",format=yuv420p");
+  }
+  args << "-vf" << filter;
+
+  if (h264 && gpu) {
+    args << "-c:v" << "h264_nvenc" << "-preset" << "p4" << "-cq" << "24";
+  } else if (h264) {
+    args << "-c:v" << "libx264" << "-preset" << "veryfast" << "-crf" << "22";
+  } else {
+    args << "-c:v" << "prores_ks" << "-profile:v" << "proxy" << "-pix_fmt" << "yuv422p10le";
+  }
+  if (h264) args << "-g" << "2" << "-bf" << "0";
+
+  args << "-c:a" << "copy" << output;
+  return args;
+}
+
+bool ProxyGenerator::transcode_external(const ProxyInfo& info) {
+  Footage* footage = info.media->to_footage();
+
+  // Image sequences need ffmpeg's start number handling, which is not wired up here
+  if (footage->start_number > 0 || footage->video_tracks.isEmpty()) return false;
+
+  const QString ffmpeg = QStandardPaths::findExecutable("ffmpeg");
+  if (ffmpeg.isEmpty()) {
+    qWarning() << "Proxy: ffmpeg not found on PATH, using the built-in generator";
+    return false;
+  }
+
+  const FootageStream& video = footage->video_tracks.first();
+  const qint64 total_us = video.stream_duration > 0 ? video.stream_duration : 0;
+  const bool h264 = info.codec == PROXY_CODEC_H264;
+  const QString partial_path = partial_path_for(info.path);
+
+  // GPU first when hardware decoding is on, then CPU
+  QVector<bool> attempts;
+  if (amber::CurrentConfig.hardware_decoding) attempts << true;
+  attempts << false;
+
+  for (bool gpu : attempts) {
+    const QStringList args = external_proxy_args(footage, video, partial_path, info.size_multiplier, info.codec, gpu);
+    qInfo() << "Proxy: external" << ffmpeg << args.join(' ');
+
+    QProcess proc;
+    proc.setProcessChannelMode(QProcess::MergedChannels);
+    proc.start(ffmpeg, args);
+    if (!proc.waitForStarted(10000)) {
+      qWarning() << "Proxy: could not start ffmpeg";
+      continue;
+    }
+
+    QByteArray output;
+    while (proc.state() != QProcess::NotRunning) {
+      if (skip || cancelled) {
+        proc.kill();
+        break;
+      }
+      if (proc.waitForReadyRead(100)) output += proc.readAll();
+      // -progress reports out_time_us=<microseconds> as the encode advances
+      const QList<QByteArray> lines = output.split('\n');
+      for (const QByteArray& line : lines) {
+        if (line.startsWith("out_time_us=") && total_us > 0) {
+          const qlonglong us = line.mid(12).trimmed().toLongLong();
+          current_progress = qBound(0.0, double(us) / double(total_us) * 100.0, 100.0);
+        }
+      }
+    }
+    proc.waitForFinished(-1);
+    output += proc.readAll();
+
+    if (skip || cancelled) {
+      QFile::remove(partial_path);
+      return true;
+    }
+
+    const bool ok = proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0 &&
+                    QFileInfo(partial_path).size() > 0;
+    if (ok) {
+      QFile::remove(info.path);
+      if (!QFile::rename(partial_path, info.path)) {
+        qWarning() << "Proxy: could not move finished proxy into place" << info.path;
+        QFile::remove(partial_path);
+        return false;
+      }
+      footage->proxy = true;
+      footage->proxy_path = info.path;
+      footage->proxy_method = QStringLiteral("External ffmpeg, ") + (gpu ? "NVDEC, " : "") +
+                              (h264 ? (gpu ? "H.264 NVENC" : "H.264 x264") : "ProRes");
+      qInfo() << "Proxy: external ffmpeg ok" << footage->url << "proxy size"
+              << QString::number(QFileInfo(info.path).size() / 1048576.0, 'f', 1) << "MB";
+      return true;
+    }
+
+    // Keep the last few lines of ffmpeg's output for the log, skipping progress lines
+    QStringList messages;
+    for (const QByteArray& line : output.split('\n')) {
+      if (!line.isEmpty() && !line.contains('=')) messages << QString::fromUtf8(line);
+    }
+    qWarning() << "Proxy: external ffmpeg failed" << (gpu ? "(GPU)" : "(CPU)")
+               << messages.mid(qMax(0, messages.size() - 5));
+    QFile::remove(partial_path);
+  }
+
+  return false;
 }
 
 void ProxyGenerator::transcode(const ProxyInfo& info) {
@@ -156,6 +298,14 @@ void ProxyGenerator::transcode(const ProxyInfo& info) {
   timer.start();
   qInfo() << "Proxy: start" << footage->url << "size"
           << QString::number(QFileInfo(footage->url).size() / 1048576.0, 'f', 1) << "MB";
+
+  if (info.external && transcode_external(info)) {
+    current_progress = 100.0;
+    qInfo() << "Proxy: end" << footage->url << "took" << QString::number(timer.elapsed() / 1000.0, 'f', 1) << "s";
+    return;
+  }
+
+  const QString partial_path = partial_path_for(info.path);
 
   AVDictionary* format_opts = nullptr;
   if (footage->start_number > 0) {
@@ -191,15 +341,15 @@ void ProxyGenerator::transcode(const ProxyInfo& info) {
   }
 
   AVFormatContext* output_fmt_ctx = nullptr;
-  avformat_alloc_output_context2(&output_fmt_ctx, nullptr, nullptr, info.path.toUtf8());
+  avformat_alloc_output_context2(&output_fmt_ctx, nullptr, nullptr, partial_path.toUtf8());
   if (output_fmt_ctx == nullptr) {
     qCritical() << "Proxy: could not allocate output context";
     avformat_close_input(&input_fmt_ctx);
     return;
   }
 
-  if (avio_open(&output_fmt_ctx->pb, info.path.toUtf8(), AVIO_FLAG_WRITE) < 0) {
-    qCritical() << "Proxy: could not open output" << info.path;
+  if (avio_open(&output_fmt_ctx->pb, partial_path.toUtf8(), AVIO_FLAG_WRITE) < 0) {
+    qCritical() << "Proxy: could not open output" << partial_path;
     avformat_close_input(&input_fmt_ctx);
     avformat_free_context(output_fmt_ctx);
     return;
@@ -215,12 +365,17 @@ void ProxyGenerator::transcode(const ProxyInfo& info) {
   // (VAAPI and NVDEC output), so the scaler is rebuilt whenever this changes.
   QVector<int> sws_src_formats(nb_streams, AV_PIX_FMT_NONE);
 
-  // Shared VAAPI device for all video streams in this file, created on first use
+  // Shared hardware devices for all video streams in this file, created on first use
+  AVBufferRef* cuda_device = nullptr;
+  bool cuda_failed = false;
   AVBufferRef* vaapi_device = nullptr;
   bool vaapi_failed = false;
 
   // Decoder that produced the video frames, recorded on the footage for display
   QString decode_method = "Software";
+  // Encoder that wrote the proxy, recorded on the footage for display
+  QString encode_method = "ProRes";
+  const bool use_h264 = info.codec == PROXY_CODEC_H264;
 
   // Per-stage timing, accumulated across all frames and logged at the end to show where the transcode spends its time
   qint64 decode_ns = 0;
@@ -257,19 +412,21 @@ void ProxyGenerator::transcode(const ProxyInfo& info) {
       continue;
     }
 
+    // Decoder choice: NVIDIA CUDA first, then VAAPI, then software. Hardware frames stay on the GPU, so they can be
+    // scaled down before being copied to system memory.
     AVCodecContext* dec_ctx = nullptr;
-    const char* cuvid_name = nullptr;
-    if (in_stream->codecpar->codec_id == AV_CODEC_ID_HEVC) {
-      cuvid_name = "hevc_cuvid";
-    } else if (in_stream->codecpar->codec_id == AV_CODEC_ID_H264) {
-      cuvid_name = "h264_cuvid";
-    }
-    if (cuvid_name != nullptr) {
-      dec_ctx = open_decoder(in_stream->codecpar, avcodec_find_decoder_by_name(cuvid_name), true);
-      if (dec_ctx == nullptr) {
-        qWarning() << "Proxy:" << cuvid_name << "unavailable, trying VAAPI";
-      } else {
-        decode_method = "NVDEC";
+    const AVCodec* decoder = avcodec_find_decoder(in_stream->codecpar->codec_id);
+    if (amber::CurrentConfig.hardware_decoding && !cuda_failed) {
+      if (cuda_device == nullptr &&
+          av_hwdevice_ctx_create(&cuda_device, AV_HWDEVICE_TYPE_CUDA, nullptr, nullptr, 0) < 0) {
+        qWarning() << "Proxy: could not create CUDA device, trying VAAPI";
+        cuda_failed = true;
+      }
+      if (cuda_device != nullptr) {
+        dec_ctx = open_decoder(in_stream->codecpar, decoder, cuda_device, AV_PIX_FMT_CUDA);
+        if (dec_ctx == nullptr) {
+          qWarning() << "Proxy: CUDA cannot decode stream" << i << ", trying VAAPI";
+        }
       }
     }
     if (dec_ctx == nullptr && amber::CurrentConfig.hardware_decoding && !vaapi_failed) {
@@ -279,15 +436,14 @@ void ProxyGenerator::transcode(const ProxyInfo& info) {
         vaapi_failed = true;
       }
       if (vaapi_device != nullptr) {
-        dec_ctx =
-            open_decoder(in_stream->codecpar, avcodec_find_decoder(in_stream->codecpar->codec_id), false, vaapi_device);
+        dec_ctx = open_decoder(in_stream->codecpar, decoder, vaapi_device, AV_PIX_FMT_VAAPI);
         if (dec_ctx == nullptr) {
           qWarning() << "Proxy: VAAPI cannot decode stream" << i << ", falling back to software decoder";
         }
       }
     }
     if (dec_ctx == nullptr) {
-      dec_ctx = open_decoder(in_stream->codecpar, avcodec_find_decoder(in_stream->codecpar->codec_id), false);
+      dec_ctx = open_decoder(in_stream->codecpar, decoder);
     }
     if (dec_ctx == nullptr) {
       qCritical() << "Proxy: could not open decoder for video stream" << i;
@@ -302,17 +458,34 @@ void ProxyGenerator::transcode(const ProxyInfo& info) {
       if (ctx == nullptr) return nullptr;
 
       ctx->codec_type = AVMEDIA_TYPE_VIDEO;
-      ctx->codec_id = AV_CODEC_ID_PRORES;
-      ctx->profile = AV_PROFILE_PRORES_PROXY;
+      ctx->codec_id = codec->id;
+      AVDictionary* opts = nullptr;
+      if (use_h264) {
+        // A GOP of 2 keeps every seek within one frame of a keyframe, and no B-frames keeps decoding simple. NVENC
+        // takes NV12 frames; libx264 takes YUV420P.
+        const bool nvenc = QByteArray(codec->name) == "h264_nvenc";
+        ctx->pix_fmt = nvenc ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
+        ctx->gop_size = 2;
+        ctx->max_b_frames = 0;
+        if (nvenc) {
+          av_dict_set(&opts, "preset", "p4", 0);
+          av_dict_set(&opts, "cq", "24", 0);
+        } else {
+          av_dict_set(&opts, "preset", "veryfast", 0);
+          av_dict_set(&opts, "crf", "22", 0);
+        }
+      } else {
+        ctx->profile = AV_PROFILE_PRORES_PROXY;
 #if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 0, 0)
-      const enum AVPixelFormat* pix_fmts = nullptr;
-      int num_pix_fmts = 0;
-      avcodec_get_supported_config(nullptr, codec, AV_CODEC_CONFIG_PIX_FORMAT, 0, (const void**)&pix_fmts,
-                                   &num_pix_fmts);
-      ctx->pix_fmt = (pix_fmts && num_pix_fmts > 0) ? pix_fmts[0] : AV_PIX_FMT_YUV422P;
+        const enum AVPixelFormat* pix_fmts = nullptr;
+        int num_pix_fmts = 0;
+        avcodec_get_supported_config(nullptr, codec, AV_CODEC_CONFIG_PIX_FORMAT, 0, (const void**)&pix_fmts,
+                                     &num_pix_fmts);
+        ctx->pix_fmt = (pix_fmts && num_pix_fmts > 0) ? pix_fmts[0] : AV_PIX_FMT_YUV422P;
 #else
-      ctx->pix_fmt = codec->pix_fmts ? codec->pix_fmts[0] : AV_PIX_FMT_YUV422P;
+        ctx->pix_fmt = codec->pix_fmts ? codec->pix_fmts[0] : AV_PIX_FMT_YUV422P;
 #endif
+      }
 
       ctx->width = qFloor(dec_ctx->width * info.size_multiplier);
       ctx->height = qFloor(dec_ctx->height * info.size_multiplier);
@@ -324,7 +497,6 @@ void ProxyGenerator::transcode(const ProxyInfo& info) {
         ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
       }
 
-      AVDictionary* opts = nullptr;
       av_dict_set(&opts, "threads", "auto", 0);
       int ret = avcodec_open2(ctx, codec, &opts);
       av_dict_free(&opts);
@@ -335,7 +507,21 @@ void ProxyGenerator::transcode(const ProxyInfo& info) {
       return ctx;
     };
 
-    AVCodecContext* enc_ctx = open_encoder(avcodec_find_encoder(AV_CODEC_ID_PRORES));
+    AVCodecContext* enc_ctx = nullptr;
+    if (use_h264) {
+      // NVENC runs on the GPU, the same as the decode above. Without an NVIDIA GPU, libx264 does the encoding on the
+      // CPU.
+      enc_ctx = open_encoder(avcodec_find_encoder_by_name("h264_nvenc"));
+      if (enc_ctx != nullptr) {
+        encode_method = "H.264 NVENC";
+      } else {
+        qWarning() << "Proxy: h264_nvenc unavailable, encoding H.264 with libx264";
+        enc_ctx = open_encoder(avcodec_find_encoder_by_name("libx264"));
+        encode_method = "H.264 x264";
+      }
+    } else {
+      enc_ctx = open_encoder(avcodec_find_encoder(AV_CODEC_ID_PRORES));
+    }
     if (enc_ctx == nullptr) {
       qCritical() << "Proxy: could not open encoder";
       avcodec_free_context(&dec_ctx);
@@ -363,7 +549,7 @@ void ProxyGenerator::transcode(const ProxyInfo& info) {
   AVFrame* sw_frame = av_frame_alloc();
   AVFrame* enc_frame = av_frame_alloc();
   AVFrame* gpu_frame = av_frame_alloc();
-  QVector<VaapiScaler> scalers(nb_streams);
+  QVector<HwScaler> scalers(nb_streams);
 
   int64_t total_duration = input_fmt_ctx->duration > 0 ? input_fmt_ctx->duration : 1;
 
@@ -414,15 +600,14 @@ void ProxyGenerator::transcode(const ProxyInfo& info) {
         current_progress = qBound(0.0, double(pts_us) / double(total_duration) * 100.0, 100.0);
       }
 
-      if (dec_frame->format == AV_PIX_FMT_VAAPI) {
+      if (dec_frame->format == AV_PIX_FMT_VAAPI || dec_frame->format == AV_PIX_FMT_CUDA) {
         // VAAPI frames live in GPU memory, so shrink them to proxy size on the GPU and copy only that to system
         // memory
-        decode_method = "VAAPI";
-        VaapiScaler& scaler = scalers[stream_index];
+        decode_method = dec_frame->format == AV_PIX_FMT_CUDA ? "NVDEC" : "VAAPI";
+        HwScaler& scaler = scalers[stream_index];
         if (scaler.graph == nullptr && !scaler.failed) {
           AVCodecContext* enc = output_streams.at(stream_index);
-          scaler.failed =
-              !build_vaapi_scaler(input_streams.at(stream_index), dec_frame, enc->width, enc->height, scaler);
+          scaler.failed = !build_hw_scaler(input_streams.at(stream_index), dec_frame, enc->width, enc->height, scaler);
           if (scaler.failed) {
             avfilter_graph_free(&scaler.graph);
             qWarning() << "Proxy: could not build GPU scaler, copying full-size frames";
@@ -596,10 +781,6 @@ void ProxyGenerator::transcode(const ProxyInfo& info) {
       av_packet_free(&out_pkt);
     }
     av_write_trailer(output_fmt_ctx);
-
-    footage->proxy = true;
-    footage->proxy_path = info.path;
-    footage->proxy_method = decode_method;
     success = true;
   }
 
@@ -609,7 +790,7 @@ void ProxyGenerator::transcode(const ProxyInfo& info) {
   av_frame_free(&enc_frame);
   av_frame_free(&gpu_frame);
   // Graphs hold references to the decoder's frame pool, so free them before the decoders' device goes away
-  for (VaapiScaler& scaler : scalers) {
+  for (HwScaler& scaler : scalers) {
     avfilter_graph_free(&scaler.graph);
   }
 
@@ -619,13 +800,26 @@ void ProxyGenerator::transcode(const ProxyInfo& info) {
     if (sws_contexts.at(i)) sws_freeContext(sws_contexts.at(i));
   }
   // decoder contexts hold their own references to the device, so it can be released once they are freed
+  av_buffer_unref(&cuda_device);
   av_buffer_unref(&vaapi_device);
 
   avio_closep(&output_fmt_ctx->pb);
   avformat_free_context(output_fmt_ctx);
   avformat_close_input(&input_fmt_ctx);
 
-  if (!success) QFile::remove(info.path);
+  // Only a finished, closed file is moved into place
+  if (success) {
+    QFile::remove(info.path);
+    success = QFile::rename(partial_path, info.path);
+    if (success) {
+      footage->proxy = true;
+      footage->proxy_path = info.path;
+      footage->proxy_method = decode_method + ", " + encode_method;
+    } else {
+      qCritical() << "Proxy: could not move finished proxy into place" << info.path;
+    }
+  }
+  if (!success) QFile::remove(partial_path);
 
   qInfo() << "Proxy: end" << footage->url << (success ? "ok" : "failed") << "took"
           << QString::number(timer.elapsed() / 1000.0, 'f', 1) << "s, proxy size"
@@ -692,7 +886,11 @@ void ProxyGenerator::queue_media(Media* media, bool force) {
   info.media = media;
   info.keep_alive = media->parentItem() ? media->parentItem()->get_shared_ptr(media) : MediaPtr();
   info.size_multiplier = kProxySizeMultipliers[qBound(0, amber::CurrentConfig.proxy_size_index, 4)];
-  info.path = proxy_path_for(footage);
+  info.codec = amber::CurrentConfig.proxy_codec == PROXY_CODEC_H264 ? PROXY_CODEC_H264 : PROXY_CODEC_PRORES;
+  // The external ffmpeg engine is only used for H.264. Its ProRes runs were several times slower than the built-in
+  // generator, which is already fast for ProRes.
+  info.external = effective_proxy_engine() == PROXY_ENGINE_FFMPEG && info.codec == PROXY_CODEC_H264;
+  info.path = proxy_path_for(footage, info.codec);
 
   footage->proxy = true;
   footage->proxy_path.clear();

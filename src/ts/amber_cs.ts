@@ -295,8 +295,8 @@
     </message>
     <message>
         <location filename="../effects/effect.cpp" line="143" />
-        <source>No candidate for effect '%1'. This effect may be corrupt. Try reinstalling it or Amber.</source>
-        <translation>Žádný kandidát pro efekt '%1'. Tento efekt může být poškozen. Zkuste ho přeinstalovat nebo Amber.</translation>
+        <source>No candidate for effect '%1'. This effect may be corrupt. Try reinstalling it or Citrine.</source>
+        <translation>Žádný kandidát pro efekt '%1'. Tento efekt může být poškozen. Zkuste ho přeinstalovat nebo Citrine.</translation>
     </message>
     <message>
         <location filename="../effects/effect.cpp" line="411" />
@@ -1220,8 +1220,8 @@
     </message>
     <message>
         <location filename="../project/loadthread.cpp" line="608" />
-        <source>This project was saved in a different version of Amber and may not be fully compatible with this version. Would you like to attempt loading it anyway?</source>
-        <translation>Tento projekt byl uložen v jiné verzi Amber a nemusí být plně kompatibilní s touto verzí. Chcete se jej přesto pokusit načíst?</translation>
+        <source>This project was saved in a different version of Citrine and may not be fully compatible with this version. Would you like to attempt loading it anyway?</source>
+        <translation>Tento projekt byl uložen v jiné verzi Citrine a nemusí být plně kompatibilní s touto verzí. Chcete se jej přesto pokusit načíst?</translation>
     </message>
 </context>
 <context>
@@ -2391,8 +2391,8 @@ Rozložení zvuku: %6</translation>
     </message>
     <message>
         <location filename="../global/global.cpp" line="99" />
-        <source>Amber didn't close properly and an autorecovery file was detected. Would you like to open it?</source>
-        <translation>Amber nebyl správně ukončen a byl nalezen soubor automatického obnovení. Chcete jej otevřít?</translation>
+        <source>Citrine didn't close properly and an autorecovery file was detected. Would you like to open it?</source>
+        <translation>Citrine nebyl správně ukončen a byl nalezen soubor automatického obnovení. Chcete jej otevřít?</translation>
     </message>
     <message>
         <location filename="../global/global.cpp" line="259" />
@@ -4885,8 +4885,8 @@ Doba trvání: %4</translation>
     </message>
     <message>
         <location filename="../effects/transition.cpp" line="118" />
-        <source>No candidate for transition '%1'. This transition may be corrupt. Try reinstalling it or Amber.</source>
-        <translation>Žádný kandidát pro přechod '%1'. Tento přechod může být poškozen. Zkuste ho přeinstalovat nebo Amber.</translation>
+        <source>No candidate for transition '%1'. This transition may be corrupt. Try reinstalling it or Citrine.</source>
+        <translation>Žádný kandidát pro přechod '%1'. Tento přechod může být poškozen. Zkuste ho přeinstalovat nebo Citrine.</translation>
     </message>
 </context>
 </TS>

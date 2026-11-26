@@ -98,7 +98,9 @@ bool Cacher::openWorkerOpenCodec(Footage* m, const FootageStream* ms) {
   }
   // Resolve file path (proxy or original)
   QByteArray ba;
-  if (m->proxy && !m->proxy_path.isEmpty() && QFileInfo::exists(m->proxy_path) && !cacher_ignore_proxies.load()) {
+  const bool using_proxy =
+      m->proxy && !m->proxy_path.isEmpty() && QFileInfo::exists(m->proxy_path) && !cacher_ignore_proxies.load();
+  if (using_proxy) {
     ba = m->proxy_path.toUtf8();
   } else {
     ba = m->url.toUtf8();
@@ -161,7 +163,9 @@ bool Cacher::openWorkerOpenCodec(Footage* m, const FootageStream* ms) {
   // Try hardware-accelerated decoding if enabled and this is a video stream
   // Export decodes in software: the proxies it replaces were always software-decoded, and hardware decode
   // of the originals is the suspect for the export freeze.
-  if (amber::CurrentConfig.hardware_decoding && !cacher_ignore_proxies.load() &&
+  // Proxies also decode in software: their all-intra or short-GOP H.264 decodes faster on the CPU than through the
+  // GPU, and the per-frame GPU-to-system copy plus decoder restarts on every seek made reverse scrubbing stutter.
+  if (amber::CurrentConfig.hardware_decoding && !using_proxy && !cacher_ignore_proxies.load() &&
       stream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
     static const AVHWDeviceType hw_types[] = {
 #if defined(__linux__)

@@ -252,8 +252,8 @@
     </message>
     <message>
         <location filename="../effects/effect.cpp" line="143" />
-        <source>No candidate for effect '%1'. This effect may be corrupt. Try reinstalling it or Amber.</source>
-        <translation>Нет подходящего эффекта для '%1'. Эффект может быть повреждён. Попробуйте переустановить его или Amber.</translation>
+        <source>No candidate for effect '%1'. This effect may be corrupt. Try reinstalling it or Citrine.</source>
+        <translation>Нет подходящего эффекта для '%1'. Эффект может быть повреждён. Попробуйте переустановить его или Citrine.</translation>
     </message>
     <message>
         <location filename="../effects/effect.cpp" line="411" />
@@ -1180,8 +1180,8 @@
     </message>
     <message>
         <location filename="../project/loadthread.cpp" line="608" />
-        <source>This project was saved in a different version of Amber and may not be fully compatible with this version. Would you like to attempt loading it anyway?</source>
-        <translation>Этот проект был сохранён в другой версии Amber и может быть не полностью совместим с текущей версией. Всё равно попытаться загрузить?</translation>
+        <source>This project was saved in a different version of Citrine and may not be fully compatible with this version. Would you like to attempt loading it anyway?</source>
+        <translation>Этот проект был сохранён в другой версии Citrine и может быть не полностью совместим с текущей версией. Всё равно попытаться загрузить?</translation>
     </message>
     <message>
         <location filename="../project/loadthread.cpp" line="527" />
@@ -2396,8 +2396,8 @@ Audio Layout: %6</source>
     </message>
     <message>
         <location filename="../global/global.cpp" line="99" />
-        <source>Amber didn't close properly and an autorecovery file was detected. Would you like to open it?</source>
-        <translation>Amber не был корректно закрыт, обнаружен файл автовосстановления. Открыть его?</translation>
+        <source>Citrine didn't close properly and an autorecovery file was detected. Would you like to open it?</source>
+        <translation>Citrine не был корректно закрыт, обнаружен файл автовосстановления. Открыть его?</translation>
     </message>
     <message>
         <location filename="../global/global.cpp" line="351" />
@@ -4885,8 +4885,8 @@ Duration: %4</source>
     </message>
     <message>
         <location filename="../effects/transition.cpp" line="118" />
-        <source>No candidate for transition '%1'. This transition may be corrupt. Try reinstalling it or Amber.</source>
-        <translation>Нет подходящего перехода для '%1'. Переход может быть повреждён. Попробуйте переустановить его или Amber.</translation>
+        <source>No candidate for transition '%1'. This transition may be corrupt. Try reinstalling it or Citrine.</source>
+        <translation>Нет подходящего перехода для '%1'. Переход может быть повреждён. Попробуйте переустановить его или Citrine.</translation>
     </message>
 </context>
 </TS>

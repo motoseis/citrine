@@ -284,6 +284,8 @@ private:
    */
   QCheckBox* proxy_auto_check;
   QComboBox* proxy_size_combo;
+  QComboBox* proxy_codec_combo;
+  QComboBox* proxy_engine_combo;
 
   /**
    * @brief UI widget for sticky keyframe type toggle

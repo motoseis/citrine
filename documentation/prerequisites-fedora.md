@@ -1,10 +1,10 @@
-# Fedora Prerequisites for Amber Video Editor
+# Fedora Prerequisites for Citrine Video Editor
 
-To build Amber on Fedora Linux, you must ensure your system meets the minimum hardware requirements and has the necessary Qt 6 and FFmpeg development packages installed. The following has been tested on Fedora 44.
+To build Citrine on Fedora Linux, you must ensure your system meets the minimum hardware requirements and has the necessary Qt 6 and FFmpeg development packages installed. The following has been tested on Fedora 44.
 
 ## Required Dependencies
 
-Amber requires **Qt 6.10+** (specifically the Core, Gui, GuiPrivate, Widgets, Multimedia, OpenGL, OpenGLWidgets, ShaderTools, ShaderToolsPrivate, Svg, and LinguistTools modules) alongside **FFmpeg 3.4–8**.
+Citrine requires **Qt 6.10+** (specifically the Core, Gui, GuiPrivate, Widgets, Multimedia, OpenGL, OpenGLWidgets, ShaderTools, ShaderToolsPrivate, Svg, and LinguistTools modules) alongside **FFmpeg 3.4–8**.
 
 Run the following command to install the complete build environment and all required headers on Fedora:
 

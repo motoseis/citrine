@@ -252,8 +252,8 @@
     </message>
     <message>
         <location filename="../effects/effect.cpp" line="143" />
-        <source>No candidate for effect '%1'. This effect may be corrupt. Try reinstalling it or Amber.</source>
-        <translation>لا يوجد مرشح للتأثير '%1'. قد يكون هذا التأثير تالفاً. حاول إعادة تثبيته أو إعادة تثبيت Amber.</translation>
+        <source>No candidate for effect '%1'. This effect may be corrupt. Try reinstalling it or Citrine.</source>
+        <translation>لا يوجد مرشح للتأثير '%1'. قد يكون هذا التأثير تالفاً. حاول إعادة تثبيته أو إعادة تثبيت Citrine.</translation>
     </message>
     <message>
         <location filename="../effects/effect.cpp" line="411" />
@@ -1181,8 +1181,8 @@
     </message>
     <message>
         <location filename="../project/loadthread.cpp" line="608" />
-        <source>This project was saved in a different version of Amber and may not be fully compatible with this version. Would you like to attempt loading it anyway?</source>
-        <translation>تم حفظ هذا المشروع في إصدار مختلف من Amber وقد لا يكون متوافقًا تمامًا مع هذا الإصدار. هل تريد محاولة تحميله على أي حال؟</translation>
+        <source>This project was saved in a different version of Citrine and may not be fully compatible with this version. Would you like to attempt loading it anyway?</source>
+        <translation>تم حفظ هذا المشروع في إصدار مختلف من Citrine وقد لا يكون متوافقًا تمامًا مع هذا الإصدار. هل تريد محاولة تحميله على أي حال؟</translation>
     </message>
     <message>
         <location filename="../project/loadthread.cpp" line="527" />
@@ -2336,8 +2336,8 @@ Audio Layout: %6</source>
     </message>
     <message>
         <location filename="../global/global.cpp" line="99" />
-        <source>Amber didn't close properly and an autorecovery file was detected. Would you like to open it?</source>
-        <translation>لم يُغلق Amber بشكل صحيح وتم اكتشاف ملف استرداد تلقائي. هل تريد فتحه؟</translation>
+        <source>Citrine didn't close properly and an autorecovery file was detected. Would you like to open it?</source>
+        <translation>لم يُغلق Citrine بشكل صحيح وتم اكتشاف ملف استرداد تلقائي. هل تريد فتحه؟</translation>
     </message>
     <message>
         <location filename="../global/global.cpp" line="259" />
@@ -4899,8 +4899,8 @@ Duration: %4</source>
     </message>
     <message>
         <location filename="../effects/transition.cpp" line="118" />
-        <source>No candidate for transition '%1'. This transition may be corrupt. Try reinstalling it or Amber.</source>
-        <translation>لا يوجد مرشح للانتقال '%1'. قد يكون هذا الانتقال تالفاً. حاول إعادة تثبيته أو إعادة تثبيت Amber.</translation>
+        <source>No candidate for transition '%1'. This transition may be corrupt. Try reinstalling it or Citrine.</source>
+        <translation>لا يوجد مرشح للانتقال '%1'. قد يكون هذا الانتقال تالفاً. حاول إعادة تثبيته أو إعادة تثبيت Citrine.</translation>
     </message>
 </context>
 </TS>
