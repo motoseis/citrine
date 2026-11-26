@@ -226,3 +226,23 @@ v2.1: 261117
 	20. Save Clip Group and Load Clip Group are in the timeline's right-click menu. Save Clip Group writes the
 	    selected clips, with their effects, to a .citrineclips file. Load Clip Group pastes such a file at the
 	    playhead, importing any media the project doesn't have. Nested sequences are not saved.
+
+v2.1: 261126
+	1. Proxy codec in Preferences > General > Proxies. ProRes Proxy is the default. H.264 uses a GOP of 2,
+	   which makes proxies much smaller and gives the same fast seeking. Only proxies made after the change use
+	   the new codec.
+	2. H.264 proxies are encoded on the Nvidia GPU (NVENC) when it is available, and with libx264 otherwise.
+	3. Proxy engine in Preferences > General > Proxies. Built-in is the original generator. External ffmpeg runs
+	   the ffmpeg program found on PATH and is used for H.264 proxies, where it was about 1.7 times faster than
+	   the built-in generator on the test clip. It is the default when ffmpeg is on PATH. ProRes always uses the
+	   built-in engine, and the Engine choice is greyed out while ProRes is selected. If ffmpeg fails, the
+	   built-in generator takes over.
+	4. Nvidia decoding keeps frames on the GPU and scales them there before copying them back, so proxies are
+	   made faster. Hardware decoding in Preferences turns this off.
+	5. Proxy files include the codec in their name, so a ProRes proxy and an H.264 proxy of the same clip no
+	   longer overwrite each other.
+	6. Proxies are written to a temporary file and renamed when they are finished. The app no longer opens a
+	   proxy that is still being written, which caused "moov atom not found" errors.
+	7. Proxy playback decodes in software. Hardware decoding made H.264 proxies stutter when scrubbing in
+	   reverse.
+	8. Remaining Amber names in messages and file properties are now Citrine.
