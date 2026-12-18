@@ -730,8 +730,8 @@ struct Config {
   /**
    * @brief Proxy codec: 0 is ProRes Proxy (all intra-frame), 1 is H.264 with a GOP of 2
    *
-   * H.264 proxies are much smaller and can be generated on the GPU (NVENC), so they are faster to make on NVIDIA
-   * hardware. Only affects proxies created after the change.
+   * H.264 proxies are much smaller and can be generated on the GPU (NVENC on NVIDIA, VAAPI on Intel and AMD), so they
+   * are faster to make on those GPUs. Only affects proxies created after the change.
    */
   int proxy_codec{0};
 

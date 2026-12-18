@@ -163,23 +163,36 @@ static QString partial_path_for(const QString& path) {
   return path.chopped(4) + ".partial.mov";
 }
 
-// Builds the ffmpeg arguments for one proxy. With gpu set, decoding and scaling stay on the GPU (CUDA), and H.264 uses
-// NVENC. Otherwise everything runs on the CPU with libx264.
+// Which GPU, if any, the external engine decodes and scales on. Each one gets its own ffmpeg arguments.
+enum class GpuBackend { None, Cuda, Vaapi };
+
+static QString gpu_backend_label(GpuBackend gpu) {
+  if (gpu == GpuBackend::Cuda) return "NVDEC";
+  if (gpu == GpuBackend::Vaapi) return "VAAPI";
+  return "";
+}
+
+// Builds the ffmpeg arguments for one proxy. With a GPU backend, decoding and scaling stay on the GPU (CUDA or VAAPI),
+// and H.264 uses that GPU's encoder (NVENC or VAAPI). Otherwise everything runs on the CPU with libx264.
 static QStringList external_proxy_args(const Footage* footage, const FootageStream& video, const QString& output,
-                                       double size_multiplier, int codec, bool gpu) {
+                                       double size_multiplier, int codec, GpuBackend gpu) {
   // Even dimensions, because 4:2:0 H.264 needs them
   const int out_w = qMax(2, (qFloor(video.video_width * size_multiplier) / 2) * 2);
   const int out_h = qMax(2, (qFloor(video.video_height * size_multiplier) / 2) * 2);
   const bool h264 = codec == PROXY_CODEC_H264;
 
   QStringList args = {"-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-nostats", "-progress", "pipe:1"};
-  if (gpu) args << "-hwaccel" << "cuda" << "-hwaccel_output_format" << "cuda";
+  if (gpu == GpuBackend::Cuda) args << "-hwaccel" << "cuda" << "-hwaccel_output_format" << "cuda";
+  if (gpu == GpuBackend::Vaapi) args << "-hwaccel" << "vaapi" << "-hwaccel_output_format" << "vaapi";
   args << "-i" << footage->url;
   args << "-map" << QStringLiteral("0:%1").arg(video.file_index) << "-map" << "0:a?";
 
   QString filter;
-  if (gpu) {
+  if (gpu == GpuBackend::Cuda) {
     filter = QStringLiteral("scale_cuda=w=%1:h=%2:format=nv12").arg(out_w).arg(out_h);
+    if (!h264) filter += QStringLiteral(",hwdownload,format=nv12");
+  } else if (gpu == GpuBackend::Vaapi) {
+    filter = QStringLiteral("scale_vaapi=w=%1:h=%2:format=nv12").arg(out_w).arg(out_h);
     if (!h264) filter += QStringLiteral(",hwdownload,format=nv12");
   } else {
     filter = QStringLiteral("scale=w=%1:h=%2").arg(out_w).arg(out_h);
@@ -187,8 +200,14 @@ static QStringList external_proxy_args(const Footage* footage, const FootageStre
   }
   args << "-vf" << filter;
 
-  if (h264 && gpu) {
+  if (h264 && gpu == GpuBackend::Cuda) {
     args << "-c:v" << "h264_nvenc" << "-preset" << "p4" << "-cq" << "24";
+  } else if (h264 && gpu == GpuBackend::Vaapi) {
+    // The frames are already in GPU memory from scale_vaapi, so h264_vaapi takes them without a download. The bitrate
+    // target is set low because the driver overshoots it: 8M gave 580 MB for a 317 s clip, where NVENC gave 312 MB, so
+    // 4.3M is estimated to land near the NVENC size. Fixed QP made files about twice as large, and QVBR is rejected by
+    // some drivers.
+    args << "-c:v" << "h264_vaapi" << "-rc_mode" << "VBR" << "-b:v" << "4.3M";
   } else if (h264) {
     args << "-c:v" << "libx264" << "-preset" << "veryfast" << "-crf" << "22";
   } else {
@@ -217,12 +236,12 @@ bool ProxyGenerator::transcode_external(const ProxyInfo& info) {
   const bool h264 = info.codec == PROXY_CODEC_H264;
   const QString partial_path = partial_path_for(info.path);
 
-  // GPU first when hardware decoding is on, then CPU
-  QVector<bool> attempts;
-  if (amber::CurrentConfig.hardware_decoding) attempts << true;
-  attempts << false;
+  // NVIDIA first, then VAAPI, then CPU. A GPU attempt the hardware cannot handle fails quickly, and the next one runs.
+  QVector<GpuBackend> attempts;
+  if (amber::CurrentConfig.hardware_decoding) attempts << GpuBackend::Cuda << GpuBackend::Vaapi;
+  attempts << GpuBackend::None;
 
-  for (bool gpu : attempts) {
+  for (GpuBackend gpu : attempts) {
     const QStringList args = external_proxy_args(footage, video, partial_path, info.size_multiplier, info.codec, gpu);
     qInfo() << "Proxy: external" << ffmpeg << args.join(' ');
 
@@ -269,8 +288,18 @@ bool ProxyGenerator::transcode_external(const ProxyInfo& info) {
       }
       footage->proxy = true;
       footage->proxy_path = info.path;
-      footage->proxy_method = QStringLiteral("External ffmpeg, ") + (gpu ? "NVDEC, " : "") +
-                              (h264 ? (gpu ? "H.264 NVENC" : "H.264 x264") : "ProRes");
+      QString encoder = "ProRes";
+      if (h264) {
+        if (gpu == GpuBackend::Cuda) {
+          encoder = "H.264 NVENC";
+        } else if (gpu == GpuBackend::Vaapi) {
+          encoder = "H.264 VAAPI";
+        } else {
+          encoder = "H.264 x264";
+        }
+      }
+      const QString decoder = gpu == GpuBackend::None ? QString() : gpu_backend_label(gpu) + ", ";
+      footage->proxy_method = QStringLiteral("External ffmpeg, ") + decoder + encoder;
       qInfo() << "Proxy: external ffmpeg ok" << footage->url << "proxy size"
               << QString::number(QFileInfo(info.path).size() / 1048576.0, 'f', 1) << "MB";
       return true;
@@ -281,7 +310,8 @@ bool ProxyGenerator::transcode_external(const ProxyInfo& info) {
     for (const QByteArray& line : output.split('\n')) {
       if (!line.isEmpty() && !line.contains('=')) messages << QString::fromUtf8(line);
     }
-    qWarning() << "Proxy: external ffmpeg failed" << (gpu ? "(GPU)" : "(CPU)")
+    qWarning() << "Proxy: external ffmpeg failed"
+               << (gpu == GpuBackend::None ? "(CPU)" : QString("(") + gpu_backend_label(gpu) + ")")
                << messages.mid(qMax(0, messages.size() - 5));
     QFile::remove(partial_path);
   }
@@ -877,6 +907,19 @@ void ProxyGenerator::run() {
 
 void ProxyGenerator::queue_media(Media* media, bool force) {
   Footage* footage = media->to_footage();
+
+  // A proxy from an earlier session has the same name as before (see proxy_path_for), but the path is only remembered in
+  // saved projects. Adopt the file on disk instead of making it again. footage->proxy with no path means a proxy is
+  // already being made, so it is left alone.
+  if (!force && footage->proxy_path.isEmpty() && !footage->proxy) {
+    const int codec = amber::CurrentConfig.proxy_codec == PROXY_CODEC_H264 ? PROXY_CODEC_H264 : PROXY_CODEC_PRORES;
+    const QString existing = proxy_path_for(footage, codec);
+    if (QFileInfo::exists(existing)) {
+      footage->proxy = true;
+      footage->proxy_path = existing;
+      return;
+    }
+  }
 
   bool has_proxy = !footage->proxy_path.isEmpty() && QFileInfo::exists(footage->proxy_path);
   bool in_progress = footage->proxy && footage->proxy_path.isEmpty();
