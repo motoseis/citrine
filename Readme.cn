@@ -246,3 +246,5 @@ v2.1: 261126
 	7. Proxy playback decodes in software. Hardware decoding made H.264 proxies stutter when scrubbing in
 	   reverse.
 	8. Remaining Amber names in messages and file properties are now Citrine.
+	9. H.264 proxies made on VAAPI (Intel and AMD) use a 6 Mbps target. On a 7 minute clip this gives a
+	   354 MB proxy, close to the 400 MB that NVENC makes, instead of the 250 MB the previous 4.3 Mbps target gave.

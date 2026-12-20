@@ -203,11 +203,11 @@ static QStringList external_proxy_args(const Footage* footage, const FootageStre
   if (h264 && gpu == GpuBackend::Cuda) {
     args << "-c:v" << "h264_nvenc" << "-preset" << "p4" << "-cq" << "24";
   } else if (h264 && gpu == GpuBackend::Vaapi) {
-    // The frames are already in GPU memory from scale_vaapi, so h264_vaapi takes them without a download. The bitrate
-    // target is set low because the driver overshoots it: 8M gave 580 MB for a 317 s clip, where NVENC gave 312 MB, so
-    // 4.3M is estimated to land near the NVENC size. Fixed QP made files about twice as large, and QVBR is rejected by
-    // some drivers.
-    args << "-c:v" << "h264_vaapi" << "-rc_mode" << "VBR" << "-b:v" << "4.3M";
+    // The frames are already in GPU memory from scale_vaapi, so h264_vaapi takes them without a download. The 6M target
+    // was chosen by measurement: on a 7 min clip it gave 354 MB, close to the NVENC file (400 MB at -cq 24). An earlier
+    // 4.3M target gave 250 MB, and 8M gave 580 MB on a 317 s clip, so the driver's output size is not linear in the
+    // target. Fixed QP made files about twice as large, and QVBR is rejected by some drivers.
+    args << "-c:v" << "h264_vaapi" << "-rc_mode" << "VBR" << "-b:v" << "6M";
   } else if (h264) {
     args << "-c:v" << "libx264" << "-preset" << "veryfast" << "-crf" << "22";
   } else {
