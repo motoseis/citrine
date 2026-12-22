@@ -184,6 +184,8 @@ set(OLIVE_SOURCES
   dialogs/newsequencedialog.h
   dialogs/preferencesdialog.cpp
   dialogs/preferencesdialog.h
+  dialogs/regenerateproxydialog.cpp
+  dialogs/regenerateproxydialog.h
   dialogs/replaceclipmediadialog.cpp
   dialogs/replaceclipmediadialog.h
   dialogs/speeddialog.cpp

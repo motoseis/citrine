@@ -63,11 +63,17 @@ public:
   void run() override;
   void queue(const ProxyInfo& info);
   void queue_media(Media* media, bool force);
+  // Makes a new proxy with the given ProxyCodec and engine (external = ffmpeg process), ignoring the saved codec and
+  // engine preferences. Replaces any proxy already queued for this media.
+  void regenerate_media(Media* media, int codec, bool external);
   void cancel();
   double get_proxy_progress(Media *f);
 private:
   // queue of footage to process proxies for
   QVector<ProxyInfo> proxy_queue;
+
+  // Shared tail of queue_media() and regenerate_media(): builds the ProxyInfo and queues it
+  void queue_new_proxy(Media* media, int codec, bool external);
 
   // threading objects
   QWaitCondition waitCond;

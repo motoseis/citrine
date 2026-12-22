@@ -925,14 +925,25 @@ void ProxyGenerator::queue_media(Media* media, bool force) {
   bool in_progress = footage->proxy && footage->proxy_path.isEmpty();
   if (!force && (has_proxy || in_progress)) return;
 
+  const int codec = amber::CurrentConfig.proxy_codec == PROXY_CODEC_H264 ? PROXY_CODEC_H264 : PROXY_CODEC_PRORES;
+  queue_new_proxy(media, codec, effective_proxy_engine() == PROXY_ENGINE_FFMPEG);
+}
+
+void ProxyGenerator::regenerate_media(Media* media, int codec, bool external) {
+  queue_new_proxy(media, codec == PROXY_CODEC_H264 ? PROXY_CODEC_H264 : PROXY_CODEC_PRORES, external);
+}
+
+void ProxyGenerator::queue_new_proxy(Media* media, int codec, bool external) {
+  Footage* footage = media->to_footage();
+
   ProxyInfo info;
   info.media = media;
   info.keep_alive = media->parentItem() ? media->parentItem()->get_shared_ptr(media) : MediaPtr();
   info.size_multiplier = kProxySizeMultipliers[qBound(0, amber::CurrentConfig.proxy_size_index, 4)];
-  info.codec = amber::CurrentConfig.proxy_codec == PROXY_CODEC_H264 ? PROXY_CODEC_H264 : PROXY_CODEC_PRORES;
+  info.codec = codec;
   // The external ffmpeg engine is only used for H.264. Its ProRes runs were several times slower than the built-in
   // generator, which is already fast for ProRes.
-  info.external = effective_proxy_engine() == PROXY_ENGINE_FFMPEG && info.codec == PROXY_CODEC_H264;
+  info.external = external && info.codec == PROXY_CODEC_H264;
   info.path = proxy_path_for(footage, info.codec);
 
   footage->proxy = true;

@@ -28,6 +28,7 @@
 #include <QDebug>
 
 #include "ui/menuhelper.h"
+#include "dialogs/regenerateproxydialog.h"
 #include "panels/panels.h"
 #include "project/media.h"
 #include "engine/undo/undo.h"
@@ -179,7 +180,7 @@ void SourcesCommon::show_context_menu(QWidget* parent, const QModelIndexList& it
                                              );
         action->setEnabled(false);
       } else {
-        proxies->addAction(tr("Regenerate Proxy"), this, &SourcesCommon::regenerate_proxies_from_selected);
+        proxies->addAction(tr("Regenerate Proxy..."), this, &SourcesCommon::regenerate_proxies_from_selected);
 
         bool footage_with_proxies_exists = false;
         for (auto i : cached_selected_footage) {
@@ -400,8 +401,12 @@ void SourcesCommon::OpenSelectedMediaInMediaViewer(Media* item) {
 }
 
 void SourcesCommon::regenerate_proxies_from_selected() {
+  // Let the user pick the codec and engine for this regeneration. Cancelling leaves the proxies alone.
+  RegenerateProxyDialog dialog(project_parent);
+  if (dialog.exec() != QDialog::Accepted) return;
+
   for (auto i : cached_selected_footage) {
-    amber::proxy_generator.queue_media(i, true);
+    amber::proxy_generator.regenerate_media(i, dialog.codec(), dialog.external());
   }
 
   amber::Global->set_modified(true);
