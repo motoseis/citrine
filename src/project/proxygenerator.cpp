@@ -32,7 +32,9 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QLocale>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QtMath>
@@ -53,6 +55,25 @@ extern "C" {
 constexpr double kProxySizeMultipliers[] = {1.0, 0.5, 0.25, 0.125, 0.0625};
 
 ProxyGenerator::ProxyGenerator() = default;
+
+QString proxy_status_text(const Footage* footage) {
+  if (!footage->proxy_path.isEmpty()) {
+    const QFileInfo info(footage->proxy_path);
+    if (!info.exists()) return QObject::tr("Proxy file missing");
+
+    QStringList parts;
+    // proxy_path_for() ends the name with "_<codec>_<hash>.mov"
+    static const QRegularExpression codec_pattern(QStringLiteral("_(prores|h264)_[0-9a-f]{8}\\.mov$"));
+    const QRegularExpressionMatch match = codec_pattern.match(info.fileName());
+    if (match.hasMatch()) parts << (match.captured(1) == QLatin1String("h264") ? QStringLiteral("H.264")
+                                                                              : QStringLiteral("ProRes"));
+    if (!footage->proxy_method.isEmpty()) parts << footage->proxy_method;
+    parts << QLocale().formattedDataSize(info.size());
+    return parts.join(QStringLiteral(", "));
+  }
+  if (footage->proxy) return QObject::tr("Generating...");
+  return QObject::tr("None");
+}
 
 int effective_proxy_engine() {
   const int chosen = amber::CurrentConfig.proxy_engine;

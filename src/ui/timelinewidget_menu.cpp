@@ -34,6 +34,7 @@
 #include "engine/undo/undostack.h"
 #include "dialogs/newsequencedialog.h"
 #include "dialogs/clippropertiesdialog.h"
+#include "project/proxygenerator.h"
 
 void TimelineWidget::show_context_menu(const QPoint& pos) {
   if (amber::ActiveSequence != nullptr) {
@@ -202,13 +203,19 @@ void TimelineWidget::tooltip_timer_timeout() {
     if (tooltip_clip < amber::ActiveSequence->clips.size()) {
       ClipPtr c = amber::ActiveSequence->clips.at(tooltip_clip);
       if (c != nullptr) {
-        QToolTip::showText(QCursor::pos(),
-                           tr("%1\nStart: %2\nEnd: %3\nDuration: %4").arg(
-                             c->name(),
-                             frame_to_timecode(c->timeline_in(), amber::CurrentConfig.timecode_view, amber::ActiveSequence->frame_rate),
-                             frame_to_timecode(c->timeline_out(), amber::CurrentConfig.timecode_view, amber::ActiveSequence->frame_rate),
-                             frame_to_timecode(c->length(), amber::CurrentConfig.timecode_view, amber::ActiveSequence->frame_rate)
-                             ));
+        QString text = tr("%1\nStart: %2\nEnd: %3\nDuration: %4").arg(
+                         c->name(),
+                         frame_to_timecode(c->timeline_in(), amber::CurrentConfig.timecode_view, amber::ActiveSequence->frame_rate),
+                         frame_to_timecode(c->timeline_out(), amber::CurrentConfig.timecode_view, amber::ActiveSequence->frame_rate),
+                         frame_to_timecode(c->length(), amber::CurrentConfig.timecode_view, amber::ActiveSequence->frame_rate)
+                         );
+
+        // Clips made from footage also show the state of that footage's proxy
+        Footage* footage = (c->media() != nullptr) ? c->media()->to_footage() : nullptr;
+        if (footage != nullptr) {
+          text += tr("\nProxy: %1").arg(proxy_status_text(footage));
+        }
+        QToolTip::showText(QCursor::pos(), text);
       }
     }
   }

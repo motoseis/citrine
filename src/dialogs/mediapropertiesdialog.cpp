@@ -35,6 +35,7 @@
 
 #include "project/footage.h"
 #include "project/media.h"
+#include "project/proxygenerator.h"
 #include "panels/project.h"
 #include "engine/undo/undo.h"
 #include "engine/undo/undostack.h"
@@ -135,23 +136,8 @@ MediaPropertiesDialog::MediaPropertiesDialog(QWidget *parent, Media *i) :
   row++;
 
   // proxy status (read-only)
-  QString proxy_text;
-  QString proxy_tooltip;
-  if (!f->proxy_path.isEmpty() && QFileInfo::exists(f->proxy_path)) {
-    QFileInfo proxy_info(f->proxy_path);
-    QString size_text = QLocale().formattedDataSize(proxy_info.size());
-    proxy_text = f->proxy_method.isEmpty() ? size_text : tr("%1, %2").arg(f->proxy_method, size_text);
-    proxy_tooltip = f->proxy_path;
-  } else if (!f->proxy_path.isEmpty()) {
-    proxy_text = tr("Proxy file missing");
-    proxy_tooltip = f->proxy_path;
-  } else if (f->proxy) {
-    proxy_text = tr("Generating...");
-  } else {
-    proxy_text = tr("None");
-  }
-  QLabel* proxy_label = new QLabel(proxy_text, this);
-  proxy_label->setToolTip(proxy_tooltip);
+  QLabel* proxy_label = new QLabel(proxy_status_text(f), this);
+  proxy_label->setToolTip(f->proxy_path);
   grid->addWidget(new QLabel(tr("Proxy:"), this), row, 0);
   grid->addWidget(proxy_label, row, 1);
   row++;

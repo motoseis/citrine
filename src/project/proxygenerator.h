@@ -45,6 +45,9 @@ enum ProxyEngine {
 // The engine to use: Config::proxy_engine if one was chosen, otherwise external ffmpeg when it is on PATH
 int effective_proxy_engine();
 
+// One-line proxy status for display: codec, decoder/encoder, and file size, or a state such as "None" or "Generating..."
+QString proxy_status_text(const Footage* footage);
+
 struct ProxyInfo {
   Media* media;
   MediaPtr keep_alive;
