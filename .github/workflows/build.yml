@@ -59,8 +59,8 @@ jobs:
         with:
           name: windows-package
           path: |
-            amber-setup.exe
-            amber-portable.zip
+            citrine-setup.exe
+            citrine-portable.zip
 
   macos:
     strategy:
@@ -153,7 +153,7 @@ jobs:
           path: build/Amber-*.dmg
 
   release:
-    needs: [appimage, windows, macos]
+    needs: [appimage, windows]
     runs-on: ubuntu-latest
     if: github.event_name == 'release'
     steps:
@@ -171,7 +171,6 @@ jobs:
           tag_name: ${{ github.event.release.tag_name }}
           prerelease: ${{ github.event.release.prerelease }}
           files: |
-            Amber-*.AppImage
-            amber-setup.exe
-            amber-portable.zip
-            Amber-*.dmg
+            Citrine-*.AppImage
+            citrine-setup.exe
+            citrine-portable.zip
